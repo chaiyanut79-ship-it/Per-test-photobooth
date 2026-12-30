@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Blue Photo Booth + Staff Print Station</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(135deg, #dbeafe 0%, #eff6ff 50%, #bfdbfe 100%);
+      color: #1e3a8a;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 20px 14px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 900px;
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 24px;
+      padding: 26px 22px;
+      box-shadow: 0 20px 45px rgba(30, 58, 138, 0.14);
+      text-align: center;
+    }
+
+    .hidden { display: none !important; }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .brand-badge {
+      font-weight: 700;
+      color: #1d4ed8;
+      font-size: 0.95rem;
+    }
+
+    .header h1 { font-size: 2rem; color: #1d4ed8; margin-bottom: 6px; }
+    .header p { color: #475569; margin-bottom: 22px; }
+
+    /* หน้า 1: เลือกเทมเพลต */
+    .template-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+    }
+
+    .template-card {
+      background: #f8fafc;
+      border: 2px solid #bfdbfe;
+      border-radius: 18px;
+      padding: 18px;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      color: #1e3a8a;
+    }
+
+    .template-card:hover {
+      transform: translateY(-3px);
+      border-color: #2563eb;
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.15);
+    }
+
+    .template-preview {
+      display: grid;
+      gap: 6px;
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+    }
+
+    .preview-2x3 { grid-template-columns: repeat(2, 44px); grid-template-rows: repeat(3, 30px); }
+    .preview-1x3 { grid-template-columns: 60px; grid-template-rows: repeat(3, 34px); }
+    .preview-2x2 { grid-template-columns: repeat(2, 48px); grid-template-rows: repeat(2, 42px); }
+
+    .template-preview span { background: #93c5fd; border-radius: 4px; }
+    .template-label strong { display: block; font-size: 1.05rem; margin-bottom: 2px; }
+    .template-label small { color: #64748b; }
+
+    /* หน้า 2: กล้องถ่ายรูป */
+    .camera-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    #pose-message {
+      font-weight: 700;
+      font-size: 1rem;
+      color: #1d4ed8;
+      flex: 1;
+      text-align: center;
+      min-width: 150px;
+    }
+
+    .camera-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+      aspect-ratio: 4 / 3;
+      margin: 0 auto 18px;
+      background: #0f172a;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 3px solid #93c5fd;
+    }
+
+    #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #video.mirror { transform: scaleX(-1); }
+
+    #camera-error {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    #countdown {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 6rem;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    #flash-effect {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+      z-index: 6;
+    }
+
+    /* ปุ่ม */
+    .btn-primary, .btn-secondary, .btn-danger, .btn-print {
+      border: none;
+      border-radius: 12px;
+      padding: 11px 18px;
+      font-size: 0.96rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-secondary { background: #e2e8f0; color: #1e293b; }
+    .btn-secondary:hover:not(:disabled) { background: #cbd5e1; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; }
+    .btn-print { background: #16a34a; color: #fff; }
+    .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* หน้า 3: แต่งรูป (ฟิลเตอร์ + กรอบ + สติ๊กเกอร์) */
+    .editor-layout {
+      display: grid;
+      grid-template-columns: minmax(260px, 1.1fr) minmax(260px, 0.9fr);
+      gap: 20px;
+      align-items: start;
+      text-align: left;
+    }
+
+    @media (max-width: 740px) {
+      .editor-layout { grid-template-columns: 1fr; }
+    }
+
+    .canvas-stage {
+      background: #f1f5f9;
+      border: 2px solid #cbd5e1;
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 360px;
+    }
+
+    #photo-canvas {
+      max-width: 100%;
+      max-height: 66vh;
+      height: auto;
+      border-radius: 10px;
+      box-shadow: 0 12px 26px rgba(15, 23, 42, 0.16);
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #photo-canvas:active { cursor: grabbing; }
+
+    .editor-panel {
+      background: #f8fafc;
+      border: 2px solid #dbeafe;
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-group h3 {
+      font-size: 0.95rem;
+      color: #1d4ed8;
+      margin-bottom: 8px;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .chip-btn {
+      border: 1.5px solid #bfdbfe;
+      background: #fff;
+      color: #1e3a8a;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip-btn.active {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #fff;
+    }
+
+    .sticker-picker {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+
+    .sticker-btn {
+      border: 1.5px solid #cbd5e1;
+      background: #fff;
+      border-radius: 10px;
+      font-size: 1.35rem;
+      padding: 6px 0;
+      cursor: pointer;
+    }
+
+    .sticker-btn:hover { border-color: #2563eb; background: #eff6ff; }
+
+    .sticker-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .sticker-actions button {
+      padding: 7px 6px;
+      font-size: 0.82rem;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .sticker-actions button.danger {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #b91c1c;
+    }
+
+    .hint-text {
+      font-size: 0.8rem;
+      color: #64748b;
+      margin-top: 6px;
+    }
+
+    /* หน้า 4: สรุปผล & QR */
+    .result-layout {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 24px;
+      align-items: center;
+    }
+
+    .result-photo-box img {
+      max-width: 100%;
+      max-height: 65vh;
+      border-radius: 12px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.15);
+    }
+
+    .result-qr-box {
+      background: #f8fafc;
+      border: 2px solid #dbeafe;
+      border-radius: 18px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #qrcode-container {
+      min-height: 170px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 10px;
+      background: #fff;
+      border-radius: 12px;
+    }
+
+    /* Modal Staff Print Station */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .staff-card {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 20px;
+      padding: 24px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 92vh;
+      overflow-y: auto;
+      text-align: center;
+    }
+
+    .staff-card h2 { color: #60a5fa; margin-bottom: 6px; font-size: 1.35rem; }
+    .staff-card p { color: #94a3b8; font-size: 0.9rem; margin-bottom: 14px; }
+
+    .staff-card input[type="password"],
+    .staff-card input[type="text"] {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 0.98rem;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+
+    .drop-zone {
+      display: block;
+      border: 2px dashed #475569;
+      border-radius: 12px;
+      padding: 14px;
+      margin: 10px 0;
+      cursor: pointer;
+      background: #0f172a;
+      color: #cbd5e1;
+      font-size: 0.9rem;
+    }
+
+    #print-preview-box {
+      background: #fff;
+      border-radius: 10px;
+      padding: 6px;
+      margin: 12px auto;
+      display: inline-block;
+    }
+
+    #print-img { max-width: 100%; max-height: 36vh; display: block; }
+
+    .error-msg { color: #f87171; font-size: 0.88rem; margin-bottom: 8px; }
+
+    @media print {
+      @page { size: 4in 6in; margin: 0; }
+      body { background: #fff !important; padding: 0 !important; display: block !important; }
+      .container, .no-print { display: none !important; }
+      .modal-backdrop {
+        position: static !important;
+        background: #fff !important;
+        padding: 0 !important;
+        display: block !important;
+      }
+      .staff-card {
+        background: #fff !important;
+        border: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+        max-height: none !important;
+      }
+      #print-preview-box { padding: 0 !important; margin: 0 !important; border-radius: 0 !important; display: block !important; }
+      #print-img { width: 100% !important; height: auto !important; max-height: 100vh !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="container">
+    <div class="top-bar">
+      <span class="brand-badge">Blue Photo Booth</span>
+      <button type="button" id="btn-open-staff" class="btn-secondary">🖨️ เจ้าหน้าที่ (4×6")</button>
+    </div>
+
+    <!-- หน้า 1: เลือกเลย์เอาต์ -->
+    <section id="screen-template" class="screen">
+      <header class="header">
+        <h1>Photo Booth</h1>
+        <p>เลือกจำนวนรูปและรูปแบบการจัดวางก่อนถ่าย</p>
+      </header>
+
+      <div class="template-grid">
+        <button type="button" class="template-card" data-count="6" data-layout="2x3">
+          <div class="template-preview preview-2x3">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="template-label">
+            <strong>6 รูป (2×3)</strong>
+            <small>ซ้าย 3 รูป · ขวา 3 รูป</small>
+          </div>
+        </button>
+
+        <button type="button" class="template-card" data-count="3" data-layout="1x3">
+          <div class="template-preview preview-1x3">
+            <span></span><span></span><span></span>
+          </div>
+          <div class="template-label">
+            <strong>3 รูป (1×3)</strong>
+            <small>เรียงแนวตั้ง 3 รูป</small>
+          </div>
+        </button>
+
+        <button type="button" class="template-card" data-count="4" data-layout="2x2">
+          <div class="template-preview preview-2x2">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <div class="template-label">
+            <strong>4 รูป (2×2) Stamp</strong>
+            <small>เหมาะกับกรอบแสตมป์วินเทจ</small>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- หน้า 2: กล้องถ่ายรูป -->
+    <section id="screen-camera" class="screen hidden">
+      <div class="camera-header">
+        <button type="button" id="btn-back-template" class="btn-secondary">← เปลี่ยนแบบ</button>
+        <div id="pose-message">เตรียมพร้อม!</div>
+        <button type="button" id="btn-switch-camera" class="btn-secondary">สลับกล้อง</button>
+      </div>
+
+      <div class="camera-wrapper">
+        <video id="video" autoplay playsinline muted class="mirror"></video>
+        <div id="camera-error" class="hidden">
+          <div id="camera-error-text"></div>
+          <button type="button" id="btn-use-demo-camera" class="btn-primary">ใช้กล้องจำลอง (ทดสอบ)</button>
+        </div>
+        <div id="countdown"></div>
+        <div id="flash-effect"></div>
+      </div>
+
+      <button type="button" id="btn-start-shoot" class="btn-primary">เริ่มถ่ายรูป (นับถอยหลัง 3 วิ)</button>
+    </section>
+
+    <!-- หน้า 3: แต่งรูป (ฟิลเตอร์ + กรอบ + สติ๊กเกอร์) -->
+    <section id="screen-filter" class="screen hidden">
+      <div class="camera-header">
+        <button type="button" id="btn-back-camera" class="btn-secondary">← ถ่ายใหม่</button>
+        <h2 style="color:#1d4ed8; font-size:1.25rem;">ตกแต่งกรอบ & สติ๊กเกอร์</h2>
+        <button type="button" id="btn-to-result" class="btn-primary">ถัดไป (QR & ปริ้น) →</button>
+      </div>
+
+      <div class="editor-layout">
+        <div class="canvas-stage">
+          <canvas id="photo-canvas"></canvas>
+        </div>
+
+        <div class="editor-panel">
+          <div class="panel-group">
+            <h3>1. โทนสี (Filter)</h3>
+            <div class="chip-row" id="filter-bar">
+              <button type="button" class="chip-btn active" data-filter="normal">ปกติ</button>
+              <button type="button" class="chip-btn" data-filter="bw">ขาว-ดำ</button>
+              <button type="button" class="chip-btn" data-filter="vintage">วินเทจ</button>
+              <button type="button" class="chip-btn" data-filter="cool">โทนฟ้า</button>
+              <button type="button" class="chip-btn" data-filter="bright">สดใส</button>
+            </div>
+          </div>
+
+          <div class="panel-group">
+            <h3>2. กรอบรูป (Template Frame)</h3>
+            <div class="chip-row" id="frame-bar">
+              <button type="button" class="chip-btn active" data-frame="vintage-stamp">แสตมป์วินเทจ</button>
+              <button type="button" class="chip-btn" data-frame="blue-minimal">ฟ้ามินิมอล</button>
+              <button type="button" class="chip-btn" data-frame="film-strip">ฟิล์มดำ</button>
+              <button type="button" class="chip-btn" data-frame="y2k-ribbon">Y2K ริบบิ้น</button>
+            </div>
+          </div>
+
+          <div class="panel-group">
+            <h3>3. สติ๊กเกอร์</h3>
+            <div class="sticker-picker" id="sticker-picker">
+              <button type="button" class="sticker-btn" data-sticker="📷">📷</button>
+              <button type="button" class="sticker-btn" data-sticker=" stamps" style="display:none"></button>
+              <button type="button" class="sticker-btn" data-sticker="✉️">✉️</button>
+              <button type="button" class="sticker-btn" data-sticker="🎞️">🎞️</button>
+              <button type="button" class="sticker-btn" data-sticker="🎀">🎀</button>
+              <button type="button" class="sticker-btn" data-sticker="⭐">⭐</button>
+              <button type="button" class="sticker-btn" data-sticker="💙">💙</button>
+              <button type="button" class="sticker-btn" data-sticker="🍒">🍒</button>
+              <button type="button" class="sticker-btn" data-sticker="🍀">🍀</button>
+              <button type="button" class="sticker-btn" data-sticker="✨">✨</button>
+              <button type="button" class="sticker-btn" data-sticker="🧸">🧸</button>
+              <button type="button" class="sticker-btn" data-sticker="📌">📌</button>
+            </div>
+
+            <div class="sticker-actions">
+              <button type="button" id="btn-scale-down">− ย่อ</button>
+              <button type="button" id="btn-scale-up">+ ขยาย</button>
+              <button type="button" id="btn-rotate">↻ หมุน 15°</button>
+              <button type="button" id="btn-duplicate">⧉ ทำซ้ำ</button>
+              <button type="button" id="btn-delete-sticker" class="danger">🗑 ลบชิ้นนี้</button>
+              <button type="button" id="btn-clear-stickers" class="danger">ล้างทั้งหมด</button>
+            </div>
+            <p class="hint-text">แตะสติ๊กเกอร์บนรูปเพื่อเลือก แล้วลากเลื่อนได้ทันที</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- หน้า 4: สรุปผล & QR Code -->
+    <section id="screen-result" class="screen hidden">
+      <h2 style="color:#1d4ed8; margin-bottom:16px;">พร้อมรับรูป & สั่งปริ้น!</h2>
+
+      <div class="result-layout">
+        <div class="result-photo-box">
+          <img id="final-photo" alt="รูปถ่ายโฟโต้บูทของคุณ">
+        </div>
+
+        <div class="result-qr-box">
+          <h3>สแกนเพื่อรับรูปเข้ามือถือ</h3>
+          <p id="qr-status" style="font-size:0.9rem; color:#475569;">กำลังสร้าง QR Code...</p>
+          <div id="qrcode-container"></div>
+
+          <button type="button" id="btn-download" class="btn-primary" style="width:100%;">ดาวน์โหลดรูป (PNG)</button>
+          <button type="button" id="btn-send-staff" class="btn-print" style="width:100%;">ส่งไปหน้าปริ้นเจ้าหน้าที่ (4×6")</button>
+          <button type="button" id="btn-retake" class="btn-secondary" style="width:100%;">ถ่ายใหม่อีกรอบ</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Staff Print Station -->
+  <div id="staff-modal" class="modal-backdrop hidden">
+    <div class="staff-card">
+      <div id="staff-login" class="no-print">
+        <h2>🔒 สำหรับเจ้าหน้าที่เท่านั้น</h2>
+        <p>กรอกรหัส PIN เพื่อเข้าสู่ระบบสั่งปริ้น 4×6 นิ้ว</p>
+        <div id="login-error" class="error-msg hidden">รหัส PIN ไม่ถูกต้อง</div>
+        <input type="password" id="pin-input" placeholder="รหัส PIN (เริ่มต้น: 1234)" maxlength="8" inputmode="numeric">
+        <button type="button" id="btn-login" class="btn-primary" style="width:100%; margin-bottom:8px;">เข้าสู่ระบบ</button>
+        <button type="button" id="btn-close-login" class="btn-secondary" style="width:100%;">ปิดหน้าต่าง</button>
+      </div>
+
+      <div id="staff-panel" class="hidden">
+        <div class="no-print">
+          <h2>🖨️ Staff Print Station (4×6")</h2>
+          <p>ใช้รูปจากคิวล่าสุด วางลิงก์ หรือเลือกไฟล์ PNG/JPG</p>
+
+          <input type="text" id="img-url-input" placeholder="วางลิงก์รูปภาพที่นี่">
+          <button type="button" id="btn-load-url" class="btn-primary" style="width:100%; margin-bottom:8px;">โหลดรูปจากลิงก์</button>
+
+          <label class="drop-zone" for="file-input">
+            📂 เลือกไฟล์รูปจากเครื่อง
+            <input type="file" id="file-input" accept="image/*" class="hidden">
+          </label>
+          <div id="staff-error" class="error-msg hidden"></div>
+        </div>
+
+        <div id="print-preview-box" class="hidden">
+          <img id="print-img" alt="รูปสำหรับปริ้น 4x6 นิ้ว">
+        </div>
+
+        <div class="no-print" style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" id="btn-print-now" class="btn-print hidden">🖨️ ปริ้นรูป (4×6 นิ้ว)</button>
+          <button type="button" id="btn-clear-print" class="btn-secondary hidden">ล้างรูป / รับคิวถัดไป</button>
+          <button type="button" id="btn-close-staff" class="btn-secondary">ปิดหน้าต่างเจ้าหน้าที่</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STAFF_PIN = "1234";
+
+    const state = {
+      layout: "2x3",
+      count: 6,
+      photos: [],
+      filter: "normal",
+      frame: "vintage-stamp",
+      stickers: [],
+      selectedStickerId: null,
+      draggingId: null,
+      dragOffset: { x: 0, y: 0 },
+      stream: null,
+      facingMode: "user",
+      demoMode: false,
+      isShooting: false,
+      finalDataUrl: ""
+    };
+
+    const screens = {
+      template: document.getElementById("screen-template"),
+      camera: document.getElementById("screen-camera"),
+      filter: document.getElementById("screen-filter"),
+      result: document.getElementById("screen-result")
+    };
+
+    const video = document.getElementById("video");
+    const cameraError = document.getElementById("camera-error");
+    const cameraErrorText = document.getElementById("camera-error-text");
+    const countdownEl = document.getElementById("countdown");
+    const flashEl = document.getElementById("flash-effect");
+    const poseMessage = document.getElementById("pose-message");
+    const canvas = document.getElementById("photo-canvas");
+    const ctx = canvas.getContext("2d");
+
+    function showScreen(name) {
+      Object.values(screens).forEach(el => el.classList.add("hidden"));
+      screens[name].classList.remove("hidden");
+    }
+
+    // --- หน้า 1: เลือกเลย์เอาต์ ---
+    document.querySelectorAll(".template-card").forEach(card => {
+      card.addEventListener("click", async () => {
+        state.layout = card.dataset.layout;
+        state.count = Number(card.dataset.count);
+        state.photos = [];
+        state.stickers = [];
+        state.selectedStickerId = null;
+        if (state.layout === "2x2") {
+          state.frame = "vintage-stamp";
+          syncFrameButtons();
+        }
+        showScreen("camera");
+        await startCamera();
+      });
+    });
+
+    // --- หน้า 2: กล้อง ---
+    async function startCamera() {
+      stopCamera();
+      state.demoMode = false;
+      cameraError.classList.add("hidden");
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("เบราว์เซอร์ไม่รองรับกล้อง");
+        }
+        state.stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: state.facingMode, width: { ideal: 1280 }, height: { ideal: 960 } },
+          audio: false
+        });
+        video.srcObject = state.stream;
+        video.classList.toggle("mirror", state.facingMode === "user");
+      } catch (err) {
+        cameraErrorText.textContent = "ไม่สามารถเปิดกล้องได้ (" + err.message + ") คุณสามารถกดใช้กล้องจำลองเพื่อทดสอบได้เลย";
+        cameraError.classList.remove("hidden");
+      }
+    }
+
+    function stopCamera() {
+      if (state.stream) {
+        state.stream.getTracks().forEach(t => t.stop());
+        state.stream = null;
+      }
+    }
+
+    document.getElementById("btn-use-demo-camera").addEventListener("click", () => {
+      state.demoMode = true;
+      cameraError.classList.add("hidden");
+      poseMessage.textContent = "โหมดกล้องจำลองพร้อมถ่าย!";
+    });
+
+    document.getElementById("btn-switch-camera").addEventListener("click", async () => {
+      state.facingMode = state.facingMode === "user" ? "environment" : "user";
+      await startCamera();
+    });
+
+    document.getElementById("btn-back-template").addEventListener("click", () => {
+      stopCamera();
+      showScreen("template");
+    });
+
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    function captureFrameDataUrl(shotIndex) {
+      const temp = document.createElement("canvas");
+      temp.width = 800;
+      temp.height = 600;
+      const tctx = temp.getContext("2d");
+
+      if (!state.demoMode && video.readyState >= 2) {
+        if (state.facingMode === "user") {
+          tctx.translate(temp.width, 0);
+          tctx.scale(-1, 1);
+        }
+        tctx.drawImage(video, 0, 0, temp.width, temp.height);
+      } else {
+        const palettes = [
+          ["#bae6fd", "#2563eb"],
+          ["#fde68a", "#d97706"],
+          ["#fbcfe8", "#db2777"],
+          ["#bbf7d0", "#059669"],
+          ["#ddd6fe", "#7c3aed"],
+          ["#fed7aa", "#ea580c"]
+        ];
+        const [c1, c2] = palettes[shotIndex % palettes.length];
+        const grad = tctx.createLinearGradient(0, 0, temp.width, temp.height);
+        grad.addColorStop(0, c1);
+        grad.addColorStop(1, c2);
+        tctx.fillStyle = grad;
+        tctx.fillRect(0, 0, temp.width, temp.height);
+        tctx.fillStyle = "rgba(255,255,255,0.92)";
+        tctx.font = "bold 56px sans-serif";
+        tctx.textAlign = "center";
+        tctx.fillText(`SHOT #${shotIndex + 1}`, temp.width / 2, temp.height / 2 - 10);
+        tctx.font = "28px sans-serif";
+        tctx.fillText("Blue Photo Booth Demo", temp.width / 2, temp.height / 2 + 42);
+      }
+      return temp.toDataURL("image/jpeg", 0.92);
+    }
+
+    document.getElementById("btn-start-shoot").addEventListener("click", async () => {
+      if (state.isShooting) return;
+      state.isShooting = true;
+      state.photos = [];
+      const btn = document.getElementById("btn-start-shoot");
+      btn.disabled = true;
+
+      for (let i = 0; i < state.count; i++) {
+        poseMessage.textContent = `รูปที่ ${i + 1} / ${state.count} — เตรียมโพส!`;
+        for (let c = 3; c >= 1; c--) {
+          countdownEl.textContent = c;
+          await sleep(650);
+        }
+        countdownEl.textContent = "";
+        flashEl.style.opacity = "0.95";
+        state.photos.push(captureFrameDataUrl(i));
+        await sleep(140);
+        flashEl.style.opacity = "0";
+        await sleep(320);
+      }
+
+      countdownEl.textContent = "";
+      poseMessage.textContent = "ถ่ายครบแล้ว!";
+      state.isShooting = false;
+      btn.disabled = false;
+      stopCamera();
+      showScreen("filter");
+      await renderEditorCanvas();
+    });
+
+    // --- หน้า 3: วาดกรอบ + ฟิลเตอร์ + สติ๊กเกอร์ ---
+    function getFilterCss(name) {
+      switch (name) {
+        case "bw": return "grayscale(100%) contrast(1.08)";
+        case "vintage": return "sepia(45%) contrast(1.05) brightness(0.96)";
+        case "cool": return "saturate(1.2) hue-rotate(15deg) brightness(1.03)";
+        case "bright": return "brightness(1.12) saturate(1.22)";
+        default: return "none";
+      }
+    }
+
+    function getLayoutSlots() {
+      const W = 1200;
+      const H = 1800; // อัตราส่วน 4x6 นิ้ว (2:3)
+      if (state.layout === "1x3") {
+        const padX = 150, top = 120, gap = 65;
+        const w = W - padX * 2;
+        const h = Math.floor((H - top - 160 - gap * 2) / 3);
+        return {
+          W, H,
+          slots: [0, 1, 2].map(i => ({ x: padX, y: top + i * (h + gap), w, h }))
+        };
+      }
+      if (state.layout === "2x2") {
+        const padX = 95, top = 140, gapX = 75, gapY = 110;
+        const w = Math.floor((W - padX * 2 - gapX) / 2);
+        const h = Math.floor((H - top - 220 - gapY) / 2);
+        return {
+          W, H,
+          slots: [
+            { x: padX, y: top, w, h },
+            { x: padX + w + gapX, y: top, w, h },
+            { x: padX, y: top + h + gapY, w, h },
+            { x: padX + w + gapX, y: top + h + gapY, w, h }
+          ]
+        };
+      }
+      // 2x3
+      const padX = 80, top = 120, gapX = 55, gapY = 48;
+      const w = Math.floor((W - padX * 2 - gapX) / 2);
+      const h = Math.floor((H - top - 160 - gapY * 2) / 3);
+      const slots = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 2; c++) {
+          slots.push({ x: padX + c * (w + gapX), y: top + r * (h + gapY), w, h });
+        }
+      }
+      return { W, H, slots };
+    }
+
+    function drawScallopedBorder(c, x, y, w, h, teeth = 14, depth = 12) {
+      c.beginPath();
+      const stepX = w / teeth;
+      for (let i = 0; i < teeth; i++) {
+        const sx = x + i * stepX;
+        c.arc(sx + stepX / 2, y, depth, Math.PI, 0, false);
+      }
+      const teethY = Math.max(6, Math.round(teeth * (h / w)));
+      const stepY = h / teethY;
+      for (let i = 0; i < teethY; i++) {
+        const sy = y + i * stepY;
+        c.arc(x + w, sy + stepY / 2, depth, -Math.PI / 2, Math.PI / 2, false);
+      }
+      for (let i = teeth; i > 0; i--) {
+        const sx = x + i * stepX;
+        c.arc(sx - stepX / 2, y + h, depth, 0, Math.PI, false);
+      }
+      for (let i = teethY; i > 0; i--) {
+        const sy = y + i * stepY;
+        c.arc(x, sy - stepY / 2, depth, Math.PI / 2, -Math.PI / 2, false);
+      }
+      c.closePath();
+    }
+
+    function drawFrameBackground(c, W, H, frame) {
+      if (frame === "vintage-stamp") {
+        // พื้นหลังกระดาษครีมวินเทจตามรูปตัวอย่าง
+        const g = c.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, "#f3ead8");
+        g.addColorStop(1, "#e5d5bc");
+        c.fillStyle = g;
+        c.fillRect(0, 0, W, H);
+
+        // จุดกระดาษ/ฟิล์มบาง ๆ
+        c.fillStyle = "rgba(120, 72, 42, 0.08)";
+        for (let i = 0; i < 240; i++) {
+          const rx = ((i * 197) % W);
+          const ry = ((i * 331) % H);
+          c.fillRect(rx, ry, 4, 4);
+        }
+
+        // แถบฟิล์มด้านบน
+        c.fillStyle = "#5c3824";
+        c.fillRect(360, 32, 480, 44);
+        c.fillStyle = "#f3ead8";
+        for (let x = 380; x < 820; x += 38) {
+          c.fillRect(x, 42, 18, 24);
+        }
+      } else if (frame === "film-strip") {
+        c.fillStyle = "#111827";
+        c.fillRect(0, 0, W, H);
+        c.fillStyle = "#f8fafc";
+        for (let y = 40; y < H - 40; y += 72) {
+          c.fillRect(22, y, 26, 40);
+          c.fillRect(W - 48, y, 26, 40);
+        }
+      } else if (frame === "y2k-ribbon") {
+        const g = c.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, "#eff6ff");
+        g.addColorStop(0.5, "#dbeafe");
+        g.addColorStop(1, "#fce7f3");
+        c.fillStyle = g;
+        c.fillRect(0, 0, W, H);
+        c.strokeStyle = "#2563eb";
+        c.lineWidth = 14;
+        c.strokeRect(28, 28, W - 56, H - 56);
+      } else {
+        // blue-minimal
+        c.fillStyle = "#e0f2fe";
+        c.fillRect(0, 0, W, H);
+        c.fillStyle = "#1d4ed8";
+        c.font = "bold 44px sans-serif";
+        c.textAlign = "center";
+        c.fillText("BLUE PHOTO BOOTH", W / 2, H - 58);
+      }
+    }
+
+    function loadImage(src) {
+      return new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.src = src;
+      });
+    }
+
+    let cachedImages = [];
+    async function renderEditorCanvas(includeSelection = true) {
+      const { W, H, slots } = getLayoutSlots();
+      canvas.width = W;
+      canvas.height = H;
+
+      drawFrameBackground(ctx, W, H, state.frame);
+
+      if (cachedImages.length !== state.photos.length) {
+        cachedImages = await Promise.all(state.photos.map(loadImage));
+      }
+
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i];
+        const img = cachedImages[i % cachedImages.length];
+        if (!img) continue;
+
+        if (state.frame === "vintage-stamp") {
+          ctx.save();
+          drawScallopedBorder(ctx, s.x - 16, s.y - 16, s.w + 32, s.h + 32, 12, 11);
+          ctx.fillStyle = "#7c4a2d";
+          ctx.fill();
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = "#4e2d1b";
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(s.x, s.y, s.w, s.h);
+        ctx.clip();
+        ctx.filter = getFilterCss(state.filter);
+        ctx.drawImage(img, s.x, s.y, s.w, s.h);
+        ctx.restore();
+      }
+
+      // วาดสติ๊กเกอร์
+      for (const st of state.stickers) {
+        ctx.save();
+        ctx.translate(st.x, st.y);
+        ctx.rotate((st.rotation * Math.PI) / 180);
+        const fontSize = Math.round(110 * st.scale);
+        ctx.font = `${fontSize}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(st.emoji, 0, 0);
+
+        if (includeSelection && st.id === state.selectedStickerId) {
+          const box = fontSize * 0.62;
+          ctx.strokeStyle = "#2563eb";
+          ctx.lineWidth = 6;
+          ctx.setLineDash([16, 10]);
+          ctx.strokeRect(-box, -box, box * 2, box * 2);
+        }
+        ctx.restore();
+      }
+    }
+
+    // ปุ่มฟิลเตอร์
+    document.querySelectorAll("#filter-bar .chip-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        document.querySelectorAll("#filter-bar .chip-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.filter = btn.dataset.filter;
+        await renderEditorCanvas();
+      });
+    });
+
+    // ปุ่มกรอบ
+    function syncFrameButtons() {
+      document.querySelectorAll("#frame-bar .chip-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.frame === state.frame);
+      });
+    }
+
+    document.querySelectorAll("#frame-bar .chip-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        state.frame = btn.dataset.frame;
+        syncFrameButtons();
+        await renderEditorCanvas();
+      });
+    });
+
+    // เพิ่มสติ๊กเกอร์
+    document.querySelectorAll("#sticker-picker .sticker-btn").forEach(btn => {
+      const emoji = btn.dataset.sticker;
+      if (!emoji || emoji.trim() === "stamps") return;
+      btn.addEventListener("click", async () => {
+        const id = Date.now() + Math.random();
+        state.stickers.push({
+          id,
+          emoji,
+          x: canvas.width / 2 + (Math.random() * 180 - 90),
+          y: canvas.height / 2 + (Math.random() * 220 - 110),
+          scale: 1,
+          rotation: 0
+        });
+        state.selectedStickerId = id;
+        await renderEditorCanvas();
+      });
+    });
+
+    // จัดการสติ๊กเกอร์ที่เลือก
+    function getSelectedSticker() {
+      return state.stickers.find(s => s.id === state.selectedStickerId) || null;
+    }
+
+    document.getElementById("btn-scale-down").addEventListener("click", async () => {
+      const st = getSelectedSticker();
+      if (!st) return;
+      st.scale = Math.max(0.35, Number((st.scale - 0.15).toFixed(2)));
+      await renderEditorCanvas();
+    });
+
+    document.getElementById("btn-scale-up").addEventListener("click", async () => {
+      const st = getSelectedSticker();
+      if (!st) return;
+      st.scale = Math.min(3.2, Number((st.scale + 0.15).toFixed(2)));
+      await renderEditorCanvas();
+    });
+
+    document.getElementById("btn-rotate").addEventListener("click", async () => {
+      const st = getSelectedSticker();
+      if (!st) return;
+      st.rotation = (st.rotation + 15) % 360;
+      await renderEditorCanvas();
+    });
+
+    document.getElementById("btn-duplicate").addEventListener("click", async () => {
+      const st = getSelectedSticker();
+      if (!st) return;
+      const copy = { ...st, id: Date.now() + Math.random(), x: st.x + 48, y: st.y + 48 };
+      state.stickers.push(copy);
+      state.selectedStickerId = copy.id;
+      await renderEditorCanvas();
+    });
+
+    document.getElementById("btn-delete-sticker").addEventListener("click", async () => {
+      if (!state.selectedStickerId) return;
+      state.stickers = state.stickers.filter(s => s.id !== state.selectedStickerId);
+      state.selectedStickerId = state.stickers.at(-1)?.id ?? null;
+      await renderEditorCanvas();
+    });
+
+    document.getElementById("btn-clear-stickers").addEventListener("click", async () => {
+      state.stickers = [];
+      state.selectedStickerId = null;
+      await renderEditorCanvas();
+    });
+
+    // ลากเลื่อนสติ๊กเกอร์บน Canvas
+    function canvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: ((clientX - rect.left) / rect.width) * canvas.width,
+        y: ((clientY - rect.top) / rect.height) * canvas.height
+      };
+    }
+
+    async function onPointerDown(e) {
+      const pt = canvasCoords(e);
+      for (let i = state.stickers.length - 1; i >= 0; i--) {
+        const st = state.stickers[i];
+        const radius = 85 * st.scale;
+        if (Math.hypot(pt.x - st.x, pt.y - st.y) <= radius) {
+          state.selectedStickerId = st.id;
+          state.draggingId = st.id;
+          state.dragOffset = { x: pt.x - st.x, y: pt.y - st.y };
+          await renderEditorCanvas();
+          return;
+        }
+      }
+      state.selectedStickerId = null;
+      await renderEditorCanvas();
+    }
+
+    async function onPointerMove(e) {
+      if (!state.draggingId) return;
+      e.preventDefault();
+      const pt = canvasCoords(e);
+      const st = state.stickers.find(s => s.id === state.draggingId);
+      if (!st) return;
+      st.x = pt.x - state.dragOffset.x;
+      st.y = pt.y - state.dragOffset.y;
+      await renderEditorCanvas();
+    }
+
+    function onPointerUp() {
+      state.draggingId = null;
+    }
+
+    canvas.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("mousemove", onPointerMove);
+    window.addEventListener("mouseup", onPointerUp);
+    canvas.addEventListener("touchstart", onPointerDown, { passive: false });
+    window.addEventListener("touchmove", onPointerMove, { passive: false });
+    window.addEventListener("touchend", onPointerUp);
+
+    document.getElementById("btn-back-camera").addEventListener("click", async () => {
+      showScreen("camera");
+      await startCamera();
+    });
+
+    // --- หน้า 4: สรุปผล & QR ---
+    document.getElementById("btn-to-result").addEventListener("click", async () => {
+      state.selectedStickerId = null;
+      await renderEditorCanvas(false);
+      state.finalDataUrl = canvas.toDataURL("image/png");
+      document.getElementById("final-photo").src = state.finalDataUrl;
+
+      const qrBox = document.getElementById("qrcode-container");
+      qrBox.innerHTML = "";
+      if (typeof QRCode !== "undefined") {
+        new QRCode(qrBox, {
+          text: "photobooth-session-" + Date.now(),
+          width: 160,
+          height: 160
+        });
+        document.getElementById("qr-status").textContent = "พร้อมสแกน (หรือกดดาวน์โหลด PNG ด้านล่าง)";
+      }
+      showScreen("result");
+    });
+
+    document.getElementById("btn-download").addEventListener("click", () => {
+      if (!state.finalDataUrl) return;
+      const a = document.createElement("a");
+      a.href = state.finalDataUrl;
+      a.download = `blue-photobooth-${state.frame}.png`;
+      a.click();
+    });
+
+    document.getElementById("btn-retake").addEventListener("click", () => {
+      cachedImages = [];
+      showScreen("template");
+    });
+
+    // --- Staff Print Station Modal ---
+    const staffModal = document.getElementById("staff-modal");
+    const staffLogin = document.getElementById("staff-login");
+    const staffPanel = document.getElementById("staff-panel");
+    const pinInput = document.getElementById("pin-input");
+    const loginError = document.getElementById("login-error");
+    const printPreviewBox = document.getElementById("print-preview-box");
+    const printImg = document.getElementById("print-img");
+    const btnPrintNow = document.getElementById("btn-print-now");
+    const btnClearPrint = document.getElementById("btn-clear-print");
+
+    let staffUnlocked = false;
+
+    function openStaffModal(preloadFinal = false) {
+      staffModal.classList.remove("hidden");
+      if (staffUnlocked) {
+        staffLogin.classList.add("hidden");
+        staffPanel.classList.remove("hidden");
+        if (preloadFinal && state.finalDataUrl) setPrintImage(state.finalDataUrl);
+      } else {
+        staffLogin.classList.remove("hidden");
+        staffPanel.classList.add("hidden");
+        pinInput.value = "";
+        pinInput.focus();
+      }
+    }
+
+    function setPrintImage(src) {
+      printImg.src = src;
+      printPreviewBox.classList.remove("hidden");
+      btnPrintNow.classList.remove("hidden");
+      btnClearPrint.classList.remove("hidden");
+    }
+
+    document.getElementById("btn-open-staff").addEventListener("click", () => openStaffModal(false));
+    document.getElementById("btn-send-staff").addEventListener("click", () => openStaffModal(true));
+
+    document.getElementById("btn-login").addEventListener("click", () => {
+      if (pinInput.value.trim() === STAFF_PIN) {
+        staffUnlocked = true;
+        loginError.classList.add("hidden");
+        staffLogin.classList.add("hidden");
+        staffPanel.classList.remove("hidden");
+        if (state.finalDataUrl) setPrintImage(state.finalDataUrl);
+      } else {
+        loginError.classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("btn-close-login").addEventListener("click", () => staffModal.classList.add("hidden"));
+    document.getElementById("btn-close-staff").addEventListener("click", () => staffModal.classList.add("hidden"));
+
+    document.getElementById("btn-load-url").addEventListener("click", () => {
+      const url = document.getElementById("img-url-input").value.trim();
+      const err = document.getElementById("staff-error");
+      if (!url) {
+        err.textContent = "กรุณาวางลิงก์รูปภาพก่อนครับ";
+        err.classList.remove("hidden");
+        return;
+      }
+      err.classList.add("hidden");
+      setPrintImage(url);
+    });
+
+    document.getElementById("file-input").addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => setPrintImage(ev.target.result);
+      reader.readAsDataURL(file);
+    });
+
+    btnPrintNow.addEventListener("click", () => window.print());
+
+    btnClearPrint.addEventListener("click", () => {
+      printImg.src = "";
+      document.getElementById("img-url-input").value = "";
+      document.getElementById("file-input").value = "";
+      printPreviewBox.classList.add("hidden");
+      btnPrintNow.classList.add("hidden");
+      btnClearPrint.classList.add("hidden");
+    });
+  </script>
+</body>
+</html>
